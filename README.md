@@ -1,6 +1,6 @@
 # trigrbot
 
-A modular Telegram bot framework built with Bun + TypeScript. Drop a file into `src/tools/` and get a Telegram command, cron job, or webhook handler — zero config.
+Your personal Telegram bot that runs on your schedule, on trigger, or on command. Get weather updates, Hacker News digests, server errors notification, recent job postings from your dream company, or anything else — just add a file to wire it up. Works great with Claude Code: describe a tool, get a PR, merge it, and your bot updates in minutes. Built with Bun + TypeScript, designed to be deployed on [Railway](http://railway.com).
 
 ## Features
 
