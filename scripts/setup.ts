@@ -341,7 +341,8 @@ async function stepComposeEnv(
   const exampleContent = await readFile(examplePath, "utf8");
   const example = parseEnvExample(exampleContent);
 
-  const existing = existsSync(envPath)
+  const envExisted = existsSync(envPath);
+  const existing = envExisted
     ? parseEnvFile(await readFile(envPath, "utf8"))
     : new Map<string, string>();
 
@@ -372,15 +373,19 @@ async function stepComposeEnv(
   const { merged, added, updated } = mergeEnv(existing, fromInputs);
 
   const order = [...example.keys()];
+  const seen = new Set(order);
   for (const key of merged.keys()) {
-    if (!order.includes(key)) order.push(key);
+    if (!seen.has(key)) {
+      order.push(key);
+      seen.add(key);
+    }
   }
   const comments = new Map<string, string>();
   for (const [key, entry] of example) {
     if (entry.comment) comments.set(key, entry.comment);
   }
 
-  if (added.length > 0 || updated.length > 0 || !existsSync(envPath)) {
+  if (added.length > 0 || updated.length > 0 || !envExisted) {
     await writeFile(envPath, serializeEnv(merged, comments, order), { mode: 0o600 });
   }
 
@@ -403,9 +408,9 @@ async function stepComposeEnv(
   let message: string;
   if (added.length === 0 && updated.length === 0) {
     status = "skipped";
-    message = existsSync(envPath)
+    message = envExisted
       ? ".env already complete; no changes."
-      : ".env created with no values (all required vars missing).";
+      : ".env created from template; required values still missing.";
   } else {
     message = `Wrote .env (${added.length} added, ${updated.length} updated).${
       sample ? ` Keys: ${sample}` : ""
@@ -441,7 +446,9 @@ async function stepValidateTelegram(
     };
   }
   try {
-    const response = await fetch(`https://api.telegram.org/bot${token}/getMe`);
+    const response = await fetch(`https://api.telegram.org/bot${token}/getMe`, {
+      signal: AbortSignal.timeout(10_000),
+    });
     if (!response.ok) {
       return {
         id: "validate-telegram",

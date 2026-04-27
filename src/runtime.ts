@@ -2,8 +2,7 @@ import type { Database } from "bun:sqlite";
 import type { Bot } from "grammy";
 import { getOwnerUserId } from "./env.ts";
 import { logger as sharedLogger } from "./logger.ts";
-import type { CommandToolContext } from "./types.ts";
-import type { ToolContext } from "./types.ts";
+import type { CommandToolContext, ToolContext } from "./types.ts";
 import type { ToolRegistry } from "./registry.ts";
 
 type ExecuteInput = {

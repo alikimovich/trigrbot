@@ -21,17 +21,21 @@ function registry(tools: Tool[]): ToolRegistry {
   return map;
 }
 
-const ORIGINAL_ALLOWED = process.env.ALLOWED_TELEGRAM_USERS;
+const ENV_KEYS = ["ALLOWED_TELEGRAM_USERS", "OWNER_TELEGRAM_USER"];
+const originalEnv: Record<string, string | undefined> = {};
 
 beforeEach(() => {
+  for (const key of ENV_KEYS) {
+    originalEnv[key] = process.env[key];
+    delete process.env[key];
+  }
   process.env.ALLOWED_TELEGRAM_USERS = "12345";
 });
 
 afterEach(() => {
-  if (ORIGINAL_ALLOWED === undefined) {
-    delete process.env.ALLOWED_TELEGRAM_USERS;
-  } else {
-    process.env.ALLOWED_TELEGRAM_USERS = ORIGINAL_ALLOWED;
+  for (const key of ENV_KEYS) {
+    if (originalEnv[key] === undefined) delete process.env[key];
+    else process.env[key] = originalEnv[key];
   }
 });
 

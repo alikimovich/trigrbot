@@ -12,6 +12,9 @@ type ExecuteTool = (input: {
   headers?: Record<string, string | undefined>;
 }) => Promise<void>;
 
+const DEFAULT_SIGNATURE_HEADER = "x-hub-signature-256";
+const DEFAULT_SECRET_ENV_VAR = "GITHUB_WEBHOOK_SECRET";
+
 function verifySignature(
   rawBody: string,
   signature: string,
@@ -43,8 +46,8 @@ export function createServer(registry: ToolRegistry, executeTool: ExecuteTool): 
     if (tool.trigger.type !== "event") {
       continue;
     }
-    const secretEnvVar = tool.trigger.secretEnvVar;
-    if (secretEnvVar && !process.env[secretEnvVar]) {
+    const secretEnvVar = tool.trigger.secretEnvVar ?? DEFAULT_SECRET_ENV_VAR;
+    if (!process.env[secretEnvVar]) {
       logger.error("Webhook tool refused: secret env var is not set", {
         tool: tool.name,
         secretEnvVar,
@@ -69,8 +72,8 @@ export function createServer(registry: ToolRegistry, executeTool: ExecuteTool): 
       headers[key] = value;
     });
 
-    const signatureHeader = tool.trigger.signatureHeader ?? "x-hub-signature-256";
-    const secretEnvVar = tool.trigger.secretEnvVar ?? "GITHUB_WEBHOOK_SECRET";
+    const signatureHeader = tool.trigger.signatureHeader ?? DEFAULT_SIGNATURE_HEADER;
+    const secretEnvVar = tool.trigger.secretEnvVar ?? DEFAULT_SECRET_ENV_VAR;
 
     const signature = headers[signatureHeader];
     const secret = process.env[secretEnvVar];
