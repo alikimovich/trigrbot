@@ -7,6 +7,8 @@
     "start": "bun run src/main.ts",
     "typecheck": "bunx tsc --noEmit",
     "lint": "bun run typecheck",
+    "test": "bun test",
+    "setup": "bun run scripts/setup.ts",
     "create-tool": "bun run scripts/create-tool.ts"
   },
   "devDependencies": {

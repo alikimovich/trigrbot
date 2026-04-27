@@ -1,5 +1,6 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { Hono } from "hono";
+import { logger } from "./logger.ts";
 import type { ToolRegistry } from "./registry.ts";
 import type { ToolContext } from "./types.ts";
 
@@ -10,6 +11,9 @@ type ExecuteTool = (input: {
   payload?: unknown;
   headers?: Record<string, string | undefined>;
 }) => Promise<void>;
+
+const DEFAULT_SIGNATURE_HEADER = "x-hub-signature-256";
+const DEFAULT_SECRET_ENV_VAR = "GITHUB_WEBHOOK_SECRET";
 
 function verifySignature(
   rawBody: string,
@@ -37,12 +41,28 @@ function verifySignature(
 export function createServer(registry: ToolRegistry, executeTool: ExecuteTool): Hono {
   const app = new Hono();
 
+  const enabledWebhookTools = new Set<string>();
+  for (const tool of registry.values()) {
+    if (tool.trigger.type !== "event") {
+      continue;
+    }
+    const secretEnvVar = tool.trigger.secretEnvVar ?? DEFAULT_SECRET_ENV_VAR;
+    if (!process.env[secretEnvVar]) {
+      logger.error("Webhook tool refused: secret env var is not set", {
+        tool: tool.name,
+        secretEnvVar,
+      });
+      continue;
+    }
+    enabledWebhookTools.add(tool.name);
+  }
+
   app.get("/health", (c) => c.json({ ok: true }));
 
   app.post("/webhook/:toolname", async (c) => {
     const toolName = c.req.param("toolname");
     const tool = registry.get(toolName);
-    if (!tool || tool.trigger.type !== "event") {
+    if (!tool || tool.trigger.type !== "event" || !enabledWebhookTools.has(toolName)) {
       return c.json({ error: "Unknown event tool" }, 404);
     }
 
@@ -52,8 +72,8 @@ export function createServer(registry: ToolRegistry, executeTool: ExecuteTool): 
       headers[key] = value;
     });
 
-    const signatureHeader = tool.trigger.signatureHeader ?? "x-hub-signature-256";
-    const secretEnvVar = tool.trigger.secretEnvVar ?? "GITHUB_WEBHOOK_SECRET";
+    const signatureHeader = tool.trigger.signatureHeader ?? DEFAULT_SIGNATURE_HEADER;
+    const secretEnvVar = tool.trigger.secretEnvVar ?? DEFAULT_SECRET_ENV_VAR;
 
     const signature = headers[signatureHeader];
     const secret = process.env[secretEnvVar];

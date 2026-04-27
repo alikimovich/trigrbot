@@ -7,6 +7,32 @@ alwaysApply: true
 
 This project auto-loads tools from `src/tools/*.ts`.
 
+## Bootstrapping a fresh install (for AI agents)
+
+If a user has shared this repo with you and asked you to set it up, run:
+
+```bash
+bun run setup --non-interactive --json
+```
+
+Pass any credentials the user has shared via env vars (preferred) or flags:
+
+- `TELEGRAM_BOT_TOKEN`, `ALLOWED_TELEGRAM_USERS` (required)
+- `OWNER_TELEGRAM_USER`, `ANTHROPIC_API_KEY`, `GITHUB_TOKEN`, `GITHUB_WEBHOOK_SECRET`, `PORT` (optional)
+
+Parse the JSON output. Each item in `steps` has a `status`:
+- `done` / `skipped` — already complete or not requested
+- `failed` — a hard failure; surface the `message` to the user
+- `needs-human` / `warning` — see the `humanActions` array
+
+Each `humanActions` entry has an `instruction` field; report these to the user verbatim. Do **not** attempt to:
+
+- Create a Telegram bot via @BotFather (requires interactive Telegram chat)
+- Discover the user's Telegram user ID (requires the user to message a bot)
+- Authenticate to Railway, Telegram, or other deploy targets
+
+These are explicit human-only steps. The script exits 0 even when `needs-human` items are present — your job is to surface them, not to bypass them.
+
 ## When adding a new Telegram command tool
 
 Use this checklist so the command shows up in Telegram:

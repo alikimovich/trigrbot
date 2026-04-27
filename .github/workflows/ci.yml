@@ -1,0 +1,38 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: latest
+      - run: bun install --frozen-lockfile
+      - run: bun run typecheck
+      - run: bun test
+      - name: Smoke-test setup script
+        run: |
+          mkdir -p /tmp/trigrbot-smoke
+          cp -r . /tmp/trigrbot-smoke/repo
+          cd /tmp/trigrbot-smoke/repo
+          rm -f .env
+          bun run setup --non-interactive --skip-validate --json > /tmp/setup.json || true
+          cat /tmp/setup.json
+          # Confirm JSON parses and reports the expected human action
+          bun -e '
+            const data = JSON.parse(require("fs").readFileSync("/tmp/setup.json", "utf8"));
+            if (!data.steps || !Array.isArray(data.steps)) {
+              console.error("Missing steps array"); process.exit(1);
+            }
+            const ids = data.humanActions.map(a => a.id);
+            if (!ids.includes("env:TELEGRAM_BOT_TOKEN")) {
+              console.error("Expected env:TELEGRAM_BOT_TOKEN human action"); process.exit(1);
+            }
+            console.log("Setup smoke test OK");
+          '

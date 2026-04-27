@@ -1,6 +1,6 @@
 import { createBot } from "./bot.ts";
 import { createDatabase } from "./db.ts";
-import { getOwnerUserId } from "./env.ts";
+import { MissingEnvError, assertRequiredEnv, getOwnerUserId } from "./env.ts";
 import { logger } from "./logger.ts";
 import { loadTools } from "./registry.ts";
 import { replayPendingReminders } from "./reminders.ts";
@@ -15,6 +15,8 @@ function buildDeploySuccessMessage(): string {
 }
 
 async function bootstrap(): Promise<void> {
+  assertRequiredEnv();
+
   const db = createDatabase();
   const registry = await loadTools();
 
@@ -44,8 +46,8 @@ async function bootstrap(): Promise<void> {
     throw new Error("Tool executor not initialized");
   };
 
-  const { bot } = createBot(registry, (input) => executeTool(input));
-  const executor = createToolExecutor({ bot, db, registry });
+  const { bot, notifyOwner } = createBot(registry, (input) => executeTool(input));
+  const executor = createToolExecutor({ bot, db, registry, notifyOwner });
   executeTool = (input) => track(executor.execute(input));
 
   const stopScheduler = startScheduler(registry, executeTool);
@@ -121,6 +123,10 @@ async function bootstrap(): Promise<void> {
 }
 
 bootstrap().catch((error) => {
+  if (error instanceof MissingEnvError) {
+    process.stderr.write(`${error.message}\n`);
+    process.exit(1);
+  }
   logger.error("Failed to start", {
     message: error instanceof Error ? error.message : String(error),
   });
