@@ -20,9 +20,23 @@ type RuntimeDependencies = {
   bot: Bot;
   db: Database;
   registry: ToolRegistry;
+  notifyOwner?: (text: string) => Promise<void>;
+  failureNotifyIntervalMs?: number;
+  now?: () => number;
 };
 
-export function createToolExecutor({ bot, db, registry }: RuntimeDependencies) {
+const DEFAULT_FAILURE_NOTIFY_INTERVAL_MS = 10 * 60 * 1000;
+
+export function createToolExecutor({
+  bot,
+  db,
+  registry,
+  notifyOwner,
+  failureNotifyIntervalMs = DEFAULT_FAILURE_NOTIFY_INTERVAL_MS,
+  now = Date.now,
+}: RuntimeDependencies) {
+  const lastFailureNotifyAt = new Map<string, number>();
+
   async function sendToOwner(text: string): Promise<void> {
     const ownerId = getOwnerUserId();
     if (!ownerId) {
@@ -30,6 +44,39 @@ export function createToolExecutor({ bot, db, registry }: RuntimeDependencies) {
       return;
     }
     await bot.api.sendMessage(ownerId, text);
+  }
+
+  async function notifyOwnerOfFailure(
+    toolName: string,
+    trigger: ToolContext["kind"],
+    errorMessage: string,
+  ): Promise<void> {
+    if (!notifyOwner) {
+      return;
+    }
+    const last = lastFailureNotifyAt.get(toolName) ?? 0;
+    const current = now();
+    if (current - last < failureNotifyIntervalMs) {
+      return;
+    }
+    lastFailureNotifyAt.set(toolName, current);
+
+    const truncated =
+      errorMessage.length > 500 ? `${errorMessage.slice(0, 500)}…` : errorMessage;
+    const text = [
+      `⚠️ Tool failure: ${toolName}`,
+      `Trigger: ${trigger}`,
+      `Error: ${truncated}`,
+    ].join("\n");
+
+    try {
+      await notifyOwner(text);
+    } catch (error) {
+      sharedLogger.error("Failed to send failure notification", {
+        tool: toolName,
+        message: error instanceof Error ? error.message : String(error),
+      });
+    }
   }
 
   async function execute(input: ExecuteInput): Promise<void> {
@@ -108,6 +155,7 @@ export function createToolExecutor({ bot, db, registry }: RuntimeDependencies) {
         durationMs: Date.now() - startedAt,
         error: message,
       });
+      await notifyOwnerOfFailure(input.toolName, input.kind, message);
       throw error;
     }
   }

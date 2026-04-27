@@ -1,5 +1,6 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { Hono } from "hono";
+import { logger } from "./logger.ts";
 import type { ToolRegistry } from "./registry.ts";
 import type { ToolContext } from "./types.ts";
 
@@ -37,12 +38,28 @@ function verifySignature(
 export function createServer(registry: ToolRegistry, executeTool: ExecuteTool): Hono {
   const app = new Hono();
 
+  const enabledWebhookTools = new Set<string>();
+  for (const tool of registry.values()) {
+    if (tool.trigger.type !== "event") {
+      continue;
+    }
+    const secretEnvVar = tool.trigger.secretEnvVar;
+    if (secretEnvVar && !process.env[secretEnvVar]) {
+      logger.error("Webhook tool refused: secret env var is not set", {
+        tool: tool.name,
+        secretEnvVar,
+      });
+      continue;
+    }
+    enabledWebhookTools.add(tool.name);
+  }
+
   app.get("/health", (c) => c.json({ ok: true }));
 
   app.post("/webhook/:toolname", async (c) => {
     const toolName = c.req.param("toolname");
     const tool = registry.get(toolName);
-    if (!tool || tool.trigger.type !== "event") {
+    if (!tool || tool.trigger.type !== "event" || !enabledWebhookTools.has(toolName)) {
       return c.json({ error: "Unknown event tool" }, 404);
     }
 

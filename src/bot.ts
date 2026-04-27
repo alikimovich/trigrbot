@@ -4,14 +4,32 @@ import {
   HttpError,
   InlineKeyboard,
 } from "grammy";
-import { getAllowedUserIds, requiredEnv } from "./env.ts";
+import { getAllowedUserIds, getOwnerUserId, requiredEnv } from "./env.ts";
 import { logger } from "./logger.ts";
 import type { ToolRegistry } from "./registry.ts";
 import type { ToolContext } from "./types.ts";
 
 type BotRuntime = {
   bot: Bot;
+  notifyOwner: (text: string) => Promise<void>;
 };
+
+export function createOwnerNotifier(bot: Bot): (text: string) => Promise<void> {
+  return async (text: string) => {
+    const ownerId = getOwnerUserId();
+    if (!ownerId) {
+      logger.error("Unable to notify owner: no owner configured");
+      return;
+    }
+    try {
+      await bot.api.sendMessage(ownerId, text);
+    } catch (error) {
+      logger.error("Failed to notify owner", {
+        message: error instanceof Error ? error.message : String(error),
+      });
+    }
+  };
+}
 
 type ExecuteTool = (input: {
   toolName: string;
@@ -26,6 +44,7 @@ type ExecuteTool = (input: {
 export function createBot(registry: ToolRegistry, executeTool: ExecuteTool): BotRuntime {
   const bot = new Bot<any>(requiredEnv("TELEGRAM_BOT_TOKEN"));
   const allowed = new Set(getAllowedUserIds());
+  const notifyOwner = createOwnerNotifier(bot);
 
   bot.use(async (ctx, next) => {
     const fromId = ctx.from?.id;
@@ -113,5 +132,5 @@ export function createBot(registry: ToolRegistry, executeTool: ExecuteTool): Bot
     }
   });
 
-  return { bot };
+  return { bot, notifyOwner };
 }
